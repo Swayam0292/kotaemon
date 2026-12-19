@@ -2,6 +2,91 @@
   --main-area-height: calc(100vh - 110px);
 }
 
+:root,
+body {
+  --primary-custom: #2563eb;
+  --background-custom: #f8fafc;
+  --text-custom: #0f172a;
+  --body-text-color: var(--text-custom);
+  --body-background-fill: var(--background-custom);
+  --background-fill-primary: var(--background-custom);
+  --background-fill-secondary: #f1f5f9;
+  --block-label-text-color: var(--primary-custom);
+  --block-title-text-color: var(--primary-custom);
+  --link-text-color: var(--primary-custom);
+  --checkbox-background-color-selected: var(--primary-custom);
+  --slider-color: var(--primary-custom);
+  --loader-color: var(--primary-custom);
+  color: var(--text-custom);
+  background-color: var(--background-custom);
+}
+
+body.dark,
+body.dark :root,
+body.dark .gradio-container {
+  --body-text-color: var(--text-custom);
+  --body-background-fill: var(--background-custom);
+  --background-fill-primary: var(--background-custom);
+  --background-fill-secondary: #f1f5f9;
+  --border-color-primary: #e2e8f0;
+  --border-color-accent: #bfdbfe;
+  --neutral-50: #f8fafc;
+  --neutral-100: #f1f5f9;
+  --neutral-200: #e2e8f0;
+  --neutral-300: #cbd5e1;
+  --neutral-600: #475569;
+  --neutral-700: #334155;
+  --neutral-800: #1e293b;
+  --neutral-900: #0f172a;
+  --neutral-950: #020617;
+  --block-label-background-fill: #ffffff;
+  --block-label-text-color: var(--primary-custom);
+  --block-title-text-color: var(--primary-custom);
+  --input-background-fill: #ffffff;
+  --input-border-color: #e2e8f0;
+  --input-placeholder-color: #64748b;
+  --table-even-background-fill: #f1f5f9;
+  --table-odd-background-fill: #e2e8f0;
+  color: var(--text-custom);
+  background-color: var(--background-custom);
+}
+
+/* Enforce the configured application palette in both light and dark modes. */
+body,
+body.dark,
+body.dark .gradio-container,
+.gradio-container {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+body.dark .gradio-container * {
+  border-color: #cbd5e1;
+}
+
+body.dark .gradio-container .block,
+body.dark .gradio-container .panel,
+body.dark .gradio-container .tabitem,
+body.dark .gradio-container textarea,
+body.dark .gradio-container input,
+body.dark .gradio-container select,
+body.dark .gradio-container [data-testid="textbox"] {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+body.dark .gradio-container button,
+body.dark .gradio-container .tab-nav button {
+  color: #0f172a;
+}
+
+body.dark .gradio-container button.primary,
+body.dark .gradio-container button[variant="primary"] {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #2563eb !important;
+}
+
 /* no footer */
 footer {
   display: none !important;

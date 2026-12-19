@@ -18,6 +18,36 @@ gray = colors.Color(
     c950="#010104",
 )
 
+primary = colors.Color(
+    name="blue",
+    c50="#eff6ff",
+    c100="#dbeafe",
+    c200="#bfdbfe",
+    c300="#93c5fd",
+    c400="#60a5fa",
+    c500="#3b82f6",
+    c600="#2563eb",
+    c700="#1d4ed8",
+    c800="#1e40af",
+    c900="#1e3a8a",
+    c950="#172554",
+)
+
+neutral = colors.Color(
+    name="custom",
+    c50="#f8fafc",
+    c100="#f1f5f9",
+    c200="#e2e8f0",
+    c300="#cbd5e1",
+    c400="#94a3b8",
+    c500="#64748b",
+    c600="#475569",
+    c700="#334155",
+    c800="#1e293b",
+    c900="#0f172a",
+    c950="#020617",
+)
+
 err_txt = "#f05656"
 gradient = "linear-gradient(90deg, *primary_400 20%, *secondary_500 80%)"
 gradient_muted = "linear-gradient(90deg, *primary_500 20%, *secondary_600 80%)"
@@ -152,9 +182,9 @@ class Kotaemon(Soft):
     def __init__(
         self,
         *,
-        primary_hue: colors.Color | str = colors.emerald,
-        secondary_hue: colors.Color | str = colors.blue,
-        neutral_hue: colors.Color | str = gray,
+        primary_hue: colors.Color | str = primary,
+        secondary_hue: colors.Color | str = primary,
+        neutral_hue: colors.Color | str = neutral,
         spacing_size: sizes.Size | str = sizes.spacing_md,
         radius_size: sizes.Size | str = sizes.radius_md,
         text_size: sizes.Size | str = sizes.text_md,
