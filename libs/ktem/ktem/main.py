@@ -1,6 +1,7 @@
 import gradio as gr
 from decouple import config
 from ktem.app import BaseApp
+from ktem.pages.approvals import ApprovalsPage
 from ktem.pages.chat import ChatPage
 from ktem.pages.help import HelpPage
 from ktem.pages.resources import ResourcesTab
@@ -59,6 +60,15 @@ class App(BaseApp):
                 visible=not self.f_user_management,
             ) as self._tabs["chat-tab"]:
                 self.chat_page = ChatPage(self)
+
+            with gr.Tab(
+                "Approvals",
+                elem_id="approvals-tab",
+                id="approvals-tab",
+                visible=not self.f_user_management,
+                elem_classes=["fill-main-area-height", "scrollable"],
+            ) as self._tabs["approvals-tab"]:
+                self.approvals_page = ApprovalsPage(self)
 
             if len(self.index_manager.indices) == 1:
                 for index in self.index_manager.indices:

@@ -9,6 +9,7 @@ from kotaemon.base import Document, HumanMessage, RetrievedDocument
 from kotaemon.indices.qa.utils import replace_think_tag_with_details
 from kotaemon.llms import ChatLLM
 
+from .action_gate import ACTION_REGISTRY, create_request, decide, execute
 from .simple import FullQAPipeline
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,20 @@ EVIDENCE:
 <<EVIDENCE>>
 """
 
+ACTION_EXTRACT_PROMPT = """You decide whether the USER REQUEST asks for a real-world action based on the answer.
+Allowed actions: send_email, release_payment.
+If the request does not ask for one of these actions, return {"action_name": null, "action_params": {}}.
+Never invent an action that was not requested. Extract only parameters that were stated in the request.
+Return ONLY valid JSON, with no markdown and no commentary:
+{"action_name": "send_email", "action_params": {"to": "...", "subject": "...", "body": "..."}}
+
+USER REQUEST:
+<<REQUEST>>
+
+ANSWER:
+<<ANSWER>>
+"""
+
 _VALID_VERDICTS = {"SUPPORTED", "CONTRADICTED", "UNSUPPORTED"}
 
 
@@ -111,6 +126,38 @@ def _normalized_text(text: str) -> str:
 def _call_json_llm(llm: ChatLLM, prompt: str) -> dict:
     response = llm.invoke([HumanMessage(content=prompt)], temperature=0)
     return _parse_json_response(response)
+
+
+def _parse_action_response(response) -> dict:
+    text = response.text if hasattr(response, "text") else str(response)
+    text = text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, count=1, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text, count=1)
+    start = text.find("{")
+    if start < 0:
+        raise ValueError("The action extractor did not return a JSON object.")
+    parsed, _ = json.JSONDecoder().raw_decode(text[start:])
+    if not isinstance(parsed, dict):
+        raise ValueError("The action extractor must return a JSON object.")
+    return parsed
+
+
+def extract_action_intent(llm: ChatLLM, request: str, answer: str) -> tuple[str | None, dict]:
+    prompt = ACTION_EXTRACT_PROMPT.replace("<<REQUEST>>", request).replace(
+        "<<ANSWER>>", answer
+    )
+    try:
+        response = llm.invoke([HumanMessage(content=prompt)], temperature=0)
+        parsed = _parse_action_response(response)
+        action_name = parsed.get("action_name")
+        action_params = parsed.get("action_params", {})
+        if action_name not in ACTION_REGISTRY or not isinstance(action_params, dict):
+            return None, {}
+        return action_name, action_params
+    except Exception:
+        logger.exception("Failed to extract action intent; treating response as no action")
+        return None, {}
 
 
 def detect_contradictions(
@@ -164,39 +211,6 @@ def detect_contradictions(
     except Exception:
         logger.exception("Failed to check retrieved evidence for contradictions")
         return {"conflicts": [], "check_ok": False}
-
-
-def decide(verification: dict, contradiction_check: dict) -> dict:
-    results = verification.get("results", [])
-    conflicts = contradiction_check.get("conflicts", [])
-    check_ok = verification.get("check_ok", False) and contradiction_check.get(
-        "check_ok", False
-    )
-    reasons = list(verification.get("reasons", []))
-
-    for result in results:
-        if result.get("verdict") != "SUPPORTED":
-            reason = (
-                f"Claim {result.get('id')}: {result.get('verdict', 'UNSUPPORTED')}. "
-                f"{result.get('reason', '')}"
-            ).strip()
-            if reason not in reasons:
-                reasons.append(reason)
-
-    if not verification.get("check_ok", False):
-        reasons.append("Claim verification could not be completed.")
-    if not contradiction_check.get("check_ok", False):
-        reasons.append("Evidence contradiction checking could not be completed.")
-    if conflicts:
-        reasons.append(f"{len(conflicts)} conflict(s) were found in the evidence.")
-
-    has_unsupported_claim = any(
-        result.get("verdict") != "SUPPORTED" for result in results
-    )
-    status = (
-        "HOLD" if has_unsupported_claim or conflicts or not check_ok else "APPROVED"
-    )
-    return {"status": status, "reasons": reasons, "conflicts": conflicts}
 
 
 def render_truthengine_report(decision: dict, docs: list[RetrievedDocument]) -> str:
@@ -320,6 +334,7 @@ class TruthEnginePipeline(FullQAPipeline):
     def stream(  # type: ignore
         self, message: str, conv_id: str, history: list, **kwargs  # type: ignore
     ) -> Generator[Document, None, Document]:
+        original_question = message
         if self.use_rewrite and self.rewrite_pipeline:
             message = self.rewrite_pipeline(question=message).text
 
@@ -352,11 +367,55 @@ class TruthEnginePipeline(FullQAPipeline):
         verification = self.verify_answer(llm, answer.text, review_docs)
         contradiction_check = detect_contradictions(llm, review_docs)
         decision = decide(verification, contradiction_check)
+        action_name, action_params = extract_action_intent(
+            llm, original_question, answer.text
+        )
+        action_request = None
+        action_result = None
+        action_error = None
+        if action_name:
+            try:
+                action_request = create_request(
+                    question=original_question,
+                    answer=answer.text,
+                    action_name=action_name,
+                    action_params=action_params,
+                    verification=verification,
+                    contradiction_check=contradiction_check,
+                )
+                if action_request.status == "APPROVED":
+                    try:
+                        action_result = execute(action_request.id)
+                    except Exception as exc:
+                        logger.exception("Approved action execution failed")
+                        action_error = str(exc)
+            except Exception as exc:
+                logger.exception("Action request failed closed; action was not run")
+                action_error = (
+                    "The action request could not be stored; the action was not run. "
+                    f"{type(exc).__name__}: {exc}"
+                )
+
         answer.metadata["truthengine"] = {
             **decision,
             "claims": verification["claims"],
             "results": verification["results"],
             "check_ok": verification["check_ok"] and contradiction_check["check_ok"],
+            "action": (
+                {
+                    "action_name": action_name,
+                    "request_id": action_request.id if action_request else None,
+                    "status": (
+                        "EXECUTED"
+                        if action_result is not None
+                        else action_request.status if action_request else "HELD"
+                    ),
+                    "result": action_result,
+                    "error": action_error,
+                }
+                if action_name
+                else None
+            ),
         }
 
         if scoring_thread:
@@ -376,6 +435,90 @@ class TruthEnginePipeline(FullQAPipeline):
         for output in citation_outputs:
             if output.content is not None:
                 yield output
+
+        if action_request and action_request.status == "HELD":
+            failed_claims = [
+                result
+                for result in action_request.claim_results
+                if result.get("verdict") != "SUPPORTED"
+            ]
+            sections = [
+                "<section class='truthengine-action-hold'>",
+                "<h3>ACTION ON HOLD</h3>",
+                f"<p>Request ID: {html.escape(action_request.id)}</p>",
+                "<h4>Failing claims</h4>",
+            ]
+            if failed_claims:
+                sections.append("<ul>")
+                for claim in failed_claims:
+                    claim_text = claim.get("claim", f"Claim {claim.get('id', '?')}")
+                    sections.append(
+                        "<li>"
+                        f"<strong>{html.escape(str(claim_text))}</strong> "
+                        f"({html.escape(str(claim.get('verdict', 'UNSUPPORTED')))}): "
+                        f"{html.escape(str(claim.get('reason', '')))} "
+                        f"&quot;{html.escape(str(claim.get('quote', '')))}&quot;"
+                        "</li>"
+                    )
+                sections.append("</ul>")
+            else:
+                sections.append("<p>No individual claim verdict failed.</p>")
+
+            sections.append(
+                f"<h4>Conflicts ({len(action_request.conflicts)})</h4>"
+            )
+            if action_request.conflicts:
+                sections.append("<ul>")
+                for conflict in action_request.conflicts:
+                    sections.append(
+                        "<li>"
+                        f"{html.escape(str(conflict.get('topic', 'Conflict')))}: "
+                        f"{html.escape(str(conflict.get('explanation', '')))} "
+                        f"&quot;{html.escape(str(conflict.get('quote_a', '')))}&quot; "
+                        "vs "
+                        f"&quot;{html.escape(str(conflict.get('quote_b', '')))}&quot;"
+                        "</li>"
+                    )
+                sections.append("</ul>")
+            else:
+                sections.append("<p>No conflicts were reported.</p>")
+            sections.extend(
+                [
+                    "<p>Review it in the Approvals tab</p>",
+                    "</section>",
+                ]
+            )
+            yield Document(channel="info", content="".join(sections))
+        elif (
+            action_request
+            and action_request.status == "APPROVED"
+            and action_result is not None
+        ):
+            yield Document(
+                channel="info",
+                content=(
+                    "<h3>Action executed</h3><p>"
+                    f"{html.escape(str(action_result))}</p>"
+                ),
+            )
+        elif action_name and action_error:
+            heading = (
+                "ACTION EXECUTION NOT CONFIRMED"
+                if action_request
+                else "ACTION ON HOLD"
+            )
+            request_id = action_request.id if action_request else "unavailable"
+            review_link = (
+                "<p>Review it in the Approvals tab</p>" if action_request else ""
+            )
+            yield Document(
+                channel="info",
+                content=(
+                    f"<h3>{heading}</h3><p>Request ID: "
+                    f"{html.escape(request_id)}</p><p>{html.escape(action_error)}</p>"
+                    f"{review_link}"
+                ),
+            )
 
         return answer
 
