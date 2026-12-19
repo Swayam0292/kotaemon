@@ -88,9 +88,7 @@ def _source_label(doc: RetrievedDocument) -> str:
 def build_evidence_block(docs: list[RetrievedDocument]) -> str:
     chunks = []
     for index, doc in enumerate(docs, start=1):
-        chunks.append(
-            f"[E{index}] source: {_source_label(doc)}\n{doc.text or ''}"
-        )
+        chunks.append(f"[E{index}] source: {_source_label(doc)}\n{doc.text or ''}")
     return "\n\n".join(chunks)
 
 
@@ -127,7 +125,9 @@ def detect_contradictions(
         if not isinstance(proposed_conflicts, list):
             raise ValueError("The LLM response must include a conflicts list.")
 
-        chunks = {f"E{index}": doc.text or "" for index, doc in enumerate(selected_docs, 1)}
+        chunks = {
+            f"E{index}": doc.text or "" for index, doc in enumerate(selected_docs, 1)
+        }
         conflicts = []
         for conflict in proposed_conflicts:
             if not isinstance(conflict, dict):
@@ -194,9 +194,7 @@ def decide(verification: dict, contradiction_check: dict) -> dict:
         result.get("verdict") != "SUPPORTED" for result in results
     )
     status = (
-        "HOLD"
-        if has_unsupported_claim or conflicts or not check_ok
-        else "APPROVED"
+        "HOLD" if has_unsupported_claim or conflicts or not check_ok else "APPROVED"
     )
     return {"status": status, "reasons": reasons, "conflicts": conflicts}
 
@@ -277,9 +275,8 @@ class TruthEnginePipeline(FullQAPipeline):
             claims_block = "\n".join(
                 f"{claim['id']}. {claim['claim']}" for claim in claims
             )
-            prompt = (
-                VERIFY_PROMPT.replace("<<CLAIMS>>", claims_block)
-                .replace("<<EVIDENCE>>", build_evidence_block(docs))
+            prompt = VERIFY_PROMPT.replace("<<CLAIMS>>", claims_block).replace(
+                "<<EVIDENCE>>", build_evidence_block(docs)
             )
             verified = _call_json_llm(llm, prompt)
             results = verified.get("results")
@@ -359,8 +356,7 @@ class TruthEnginePipeline(FullQAPipeline):
             **decision,
             "claims": verification["claims"],
             "results": verification["results"],
-            "check_ok": verification["check_ok"]
-            and contradiction_check["check_ok"],
+            "check_ok": verification["check_ok"] and contradiction_check["check_ok"],
         }
 
         if scoring_thread:
