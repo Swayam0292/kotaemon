@@ -17,6 +17,7 @@ from ktem.reasoning.action_gate import (
     reject,
 )
 
+
 def _verification(verdict="SUPPORTED", check_ok=True):
     return {
         "claims": [{"id": 1, "claim": "The payment is due today."}],
@@ -114,7 +115,9 @@ def test_override_requires_reason_and_executes(tmp_path):
 def test_rejected_request_cannot_execute(tmp_path):
     db_path = tmp_path / "actions.sqlite3"
     request = _create_request(tmp_path)
-    assert reject(request.id, "reviewer", "Do not release.", db_path).status == "REJECTED"
+    assert (
+        reject(request.id, "reviewer", "Do not release.", db_path).status == "REJECTED"
+    )
 
     with pytest.raises(ActionGateError, match="cannot be executed"):
         execute(request.id, db_path)

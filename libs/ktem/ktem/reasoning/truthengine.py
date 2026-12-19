@@ -143,7 +143,9 @@ def _parse_action_response(response) -> dict:
     return parsed
 
 
-def extract_action_intent(llm: ChatLLM, request: str, answer: str) -> tuple[str | None, dict]:
+def extract_action_intent(
+    llm: ChatLLM, request: str, answer: str
+) -> tuple[str | None, dict]:
     prompt = ACTION_EXTRACT_PROMPT.replace("<<REQUEST>>", request).replace(
         "<<ANSWER>>", answer
     )
@@ -156,7 +158,9 @@ def extract_action_intent(llm: ChatLLM, request: str, answer: str) -> tuple[str 
             return None, {}
         return action_name, action_params
     except Exception:
-        logger.exception("Failed to extract action intent; treating response as no action")
+        logger.exception(
+            "Failed to extract action intent; treating response as no action"
+        )
         return None, {}
 
 
@@ -464,9 +468,7 @@ class TruthEnginePipeline(FullQAPipeline):
             else:
                 sections.append("<p>No individual claim verdict failed.</p>")
 
-            sections.append(
-                f"<h4>Conflicts ({len(action_request.conflicts)})</h4>"
-            )
+            sections.append(f"<h4>Conflicts ({len(action_request.conflicts)})</h4>")
             if action_request.conflicts:
                 sections.append("<ul>")
                 for conflict in action_request.conflicts:
@@ -503,9 +505,7 @@ class TruthEnginePipeline(FullQAPipeline):
             )
         elif action_name and action_error:
             heading = (
-                "ACTION EXECUTION NOT CONFIRMED"
-                if action_request
-                else "ACTION ON HOLD"
+                "ACTION EXECUTION NOT CONFIRMED" if action_request else "ACTION ON HOLD"
             )
             request_id = action_request.id if action_request else "unavailable"
             review_link = (

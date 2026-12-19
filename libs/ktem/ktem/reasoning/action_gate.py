@@ -60,7 +60,9 @@ ActionHandler = Callable[[dict[str, Any]], str]
 
 def _log_stub_action(action_name: str) -> ActionHandler:
     def handler(action_params: dict[str, Any]) -> str:
-        logger.info("Stub action %s would run with params: %s", action_name, action_params)
+        logger.info(
+            "Stub action %s would run with params: %s", action_name, action_params
+        )
         return f"{action_name} logged (stub only; no external action was performed)."
 
     return handler
@@ -236,9 +238,7 @@ def _claim_snapshot(verification: Any) -> list[dict[str, Any]]:
         snapshots.append({**dict(claim), **result})
         seen_ids.add(claim_id)
     snapshots.extend(
-        dict(result)
-        for result in results
-        if result.get("id") not in seen_ids
+        dict(result) for result in results if result.get("id") not in seen_ids
     )
     return snapshots
 
@@ -272,9 +272,7 @@ def decide(
     has_unsupported_claim = any(
         result.get("verdict") != "SUPPORTED" for result in results
     )
-    status = (
-        "HOLD" if has_unsupported_claim or conflicts or not check_ok else APPROVED
-    )
+    status = "HOLD" if has_unsupported_claim or conflicts or not check_ok else APPROVED
     return {"status": status, "reasons": reasons, "conflicts": conflicts}
 
 
@@ -298,9 +296,7 @@ def create_request(
         if isinstance(contradiction_check, dict)
         else {}
     )
-    conflicts = _dict_list(
-        contradiction_data.get("conflicts", [])
-    )
+    conflicts = _dict_list(contradiction_data.get("conflicts", []))
 
     status = HELD
     reasons: list[str] = []
@@ -314,23 +310,18 @@ def create_request(
             if isinstance(decision_reasons, list)
             else []
         )
-        verification_ok = (
-            verification_data.get("check_ok") is True
-        )
+        verification_ok = verification_data.get("check_ok") is True
         contradictions_ok = contradiction_data.get("check_ok") is True
-        claims = _dict_list(verification_data.get("claims", []))
+        raw_claims = _dict_list(verification_data.get("claims", []))
         results = _dict_list(verification_data.get("results", []))
-        claim_ids = [claim.get("id") for claim in claims]
+        claim_ids = [claim.get("id") for claim in raw_claims]
         result_ids = [result.get("id") for result in results]
         all_claims_supported = (
-            bool(claims)
+            bool(raw_claims)
             and len(claim_ids) == len(set(claim_ids))
-            and len(results) == len(claims)
+            and len(results) == len(raw_claims)
             and set(result_ids) == set(claim_ids)
-            and all(
-                result.get("verdict") == "SUPPORTED"
-                for result in results
-            )
+            and all(result.get("verdict") == "SUPPORTED" for result in results)
         )
         if (
             decision.get("status") == APPROVED
@@ -467,7 +458,9 @@ def reject(
         if row is None:
             raise ActionGateError(f"Action request not found: {request_id}")
         if row["status"] not in (HELD, APPROVED):
-            raise ActionGateError("Only HELD or APPROVED action requests can be rejected.")
+            raise ActionGateError(
+                "Only HELD or APPROVED action requests can be rejected."
+            )
         decided_at = _timestamp()
         connection.execute(
             """
