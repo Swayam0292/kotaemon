@@ -1,7 +1,13 @@
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 from kotaemon.base import RetrievedDocument
-from ktem.reasoning.truthengine import decide, detect_contradictions
+
+embedding_manager = ModuleType("ktem.embeddings.manager")
+embedding_manager.embedding_models_manager = SimpleNamespace(get_default=lambda: None)
+with patch.dict(sys.modules, {"ktem.embeddings.manager": embedding_manager}):
+    from ktem.reasoning.truthengine import decide, detect_contradictions
 
 
 class FakeLLM:
